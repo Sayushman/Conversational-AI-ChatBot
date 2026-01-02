@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <!-- Favicon -->
+    <link rel="icon" href="https://photos.app.goo.gl/vBmBFgkDR54tDvRN7" type="image/x-icon">
+    <title>AI Chatbot</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.24.1/themes/prism.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+    <div id="chat-container">
+        <div id="chat-header">
+            <div class="profile-section">
+                <img src="https://photos.app.goo.gl/vBmBFgkDR54tDvRN7" 
+                     alt="Profile" 
+                     class="profile-image">
+                <h2>Ayushman's Conversational AI ChatBot</h2>
+            </div>
+            <div class="social-links">
+                <a href="www.linkedin.com/in/ayushman-sengupta-108198221" target="_blank">
+                    <i class="fab fa-linkedin fa-lg"></i>
+                </a>
+                <a href="https://github.com/Sayushman" target="_blank">
+                    <i class="fab fa-github fa-lg"></i>
+                </a>
+            </div>
+        </div>
+        <div class="user-id-container">
+            <div class="user-id-wrapper">
+                <i class="fas fa-user user-id-icon"></i>
+                <input type="text" 
+                       id="user-id-input" 
+                       placeholder="Enter User ID" 
+                       required 
+                       pattern="[A-Za-z0-9_]+" 
+                       title="Only letters, numbers and underscore allowed">
+                <button id="submit-user-id" onclick="greetUser()">Submit</button>
+            </div>
+        </div>
+        
+        <div id="chat-messages"></div>
+        <div class="typing-indicator">
+            <span></span>
+            <span></span>
+            <span></span>
+        </div>
+        <div class="input-container">
+            <textarea id="message-input" placeholder="Type your message..."></textarea>
+            <button onclick="sendMessage()" title="Press Shift+Enter to send"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.24.1/prism.min.js"></script>
+    <script>
+        marked.setOptions({
+            highlight: function(code, lang) {
+                if (Prism.languages[lang]) {
+                    return Prism.highlight(code, Prism.languages[lang], lang);
+                }
+                return code;
+            }
+        });
+
+        function showTypingIndicator() {
+            document.querySelector('.typing-indicator').style.display = 'block';
+        }
+
+        function hideTypingIndicator() {
+            document.querySelector('.typing-indicator').style.display = 'none';
+        }
+
+        function addMessage(content, isUser = false) {
+            const messages = document.getElementById('chat-messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user-message' : 'bot-message'}`;
+            
+            const messageBubble = document.createElement('div');
+            messageBubble.className = 'message-bubble';
+
+            if (!isUser) {
+                try {
+                    // Parse markdown content
+                    const parsedContent = marked.parse(content);
+                    messageBubble.innerHTML = parsedContent;
+                    // Highlight code blocks
+                    messageBubble.querySelectorAll('pre code').forEach((block) => {
+                        Prism.highlightElement(block);
+                    });
+                } catch (error) {
+                    messageBubble.textContent = content;
+                }
+            } else {
+                messageBubble.textContent = content;
+            }
+
+            messageDiv.appendChild(messageBubble);
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        async function greetUser() {
+            const userId = document.getElementById('user-id-input').value.trim();
+            if (!userId) {
+                alert('Please enter a User ID');
+                return;
+            }
+
+            const submitButton = document.getElementById('submit-user-id');
+            submitButton.disabled = true;
+            submitButton.textContent = 'Submitting...';
+
+            try {
+                const response = await fetch('/greet', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ user_id: userId })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+                
+                const data = await response.json();
+                console.log(data);
+                // Add greeting message to chat
+                addMessage(data.response, false);
+                
+                // Update UI state
+                document.getElementById('user-id-input').disabled = true;
+                document.getElementById('message-input').disabled = false;
+                isUserIdSubmitted = true;
+                submitButton.textContent = 'Submitted ✓';
+            } catch (error) {
+                console.error('Error:', error);
+                submitButton.disabled = false;
+                submitButton.textContent = 'Submit';
+                addMessage('Error connecting to server. Please try again.', false);
+            }
+        }
+
+        async function sendMessage() {
+            if (!isUserIdSubmitted) {
+                alert('Please submit your User ID first');
+                return;
+            }
+            
+            const input = document.getElementById('message-input');
+            const userId = document.getElementById('user-id-input').value.trim();
+            const message = input.value.trim();
+            
+            if (!message) return;
+
+            addMessage(message, true);
+            input.value = '';
+            showTypingIndicator();
+
+            try {
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        message: message,
+                        user_id: userId
+                    })
+                });
+                const data = await response.json();
+                hideTypingIndicator();
+                addMessage(data.response);
+            } catch (error) {
+                hideTypingIndicator();
+                addMessage('Sorry, there was an error processing your message.');
+            }
+        }
+
+        document.getElementById('message-input').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                if (e.shiftKey) {
+                    // Shift + Enter pressed - send message
+                    e.preventDefault();
+                    sendMessage();
+                }
+                // Regular Enter - do nothing, let it create new line
+            }
+        });
+
+        document.getElementById('user-id-input').addEventListener('input', function(e) {
+            const container = e.target.closest('.user-id-container');
+            if (e.target.value.length > 0 && e.target.checkValidity()) {
+                container.classList.add('valid');
+            } else {
+                container.classList.remove('valid');
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('message-input').disabled = true;
+        });
+    </script>
+</body>
+</html>
